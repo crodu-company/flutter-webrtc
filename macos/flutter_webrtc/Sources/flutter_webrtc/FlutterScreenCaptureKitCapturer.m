@@ -9,7 +9,7 @@
 
 @interface FlutterScreenCaptureKitCapturer ()
 #if __has_include(<ScreenCaptureKit/ScreenCaptureKit.h>)
-<SCStreamOutput>
+<SCStreamOutput, SCStreamDelegate>
 #endif
 @property(nonatomic, strong) RTCVideoCapturer *capturer;
 @property(nonatomic, weak) id<RTCVideoCapturerDelegate> delegate;
@@ -61,7 +61,7 @@
         config.showsCursor = YES;
       }
 
-      self.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:nil];
+      self.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:self];
       NSError *addOutputError = nil;
       [self.stream addStreamOutput:self
                               type:SCStreamOutputTypeScreen
@@ -89,12 +89,16 @@
 - (void)stopCaptureWithCompletion:(void (^)(void))completion {
 #if __has_include(<ScreenCaptureKit/ScreenCaptureKit.h>)
   if (@available(macOS 12.3, *)) {
-    if (self.stream == nil) {
+    SCStream *stream = nil;
+    @synchronized(self) {
+      stream = self.stream;
+      self.stream = nil;
+      self.onStopped = nil;
+    }
+    if (stream == nil) {
       completion();
       return;
     }
-    SCStream *stream = self.stream;
-    self.stream = nil;
     [stream stopCaptureWithCompletionHandler:^(__unused NSError * _Nullable error) {
       completion();
     }];
@@ -149,6 +153,22 @@ didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer
                                                       rotation:RTCVideoRotation_0
                                                    timeStampNs:timeStampNs];
   [self.delegate capturer:self.capturer didCaptureVideoFrame:frame];
+}
+
+- (void)stream:(SCStream *)stream didStopWithError:(NSError *)error API_AVAILABLE(macos(12.3)) {
+  NSLog(@"ScreenCaptureKit stream stopped by the system: %@", error);
+  void (^onStopped)(NSError *) = nil;
+  @synchronized(self) {
+    if (self.stream != stream) {
+      return;
+    }
+    self.stream = nil;
+    onStopped = self.onStopped;
+    self.onStopped = nil;
+  }
+  if (onStopped != nil) {
+    onStopped(error);
+  }
 }
 #endif
 

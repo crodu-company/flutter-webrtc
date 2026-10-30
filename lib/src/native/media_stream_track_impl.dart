@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webrtc_interface/webrtc_interface.dart';
 
 import '../helper.dart';
+import 'event_channel.dart';
 import 'utils.dart';
 
 class MediaStreamTrackNative extends MediaStreamTrack {
@@ -29,6 +30,34 @@ class MediaStreamTrackNative extends MediaStreamTrack {
   bool _muted = false;
 
   String get peerConnectionId => _peerConnectionId;
+
+  /// Local tracks with an [onEnded] callback, by id: the native side reports
+  /// a capture that ended without the app (macOS: the system's "Stop
+  /// sharing", a shared window closed) as `mediaStreamTrackEnded`.
+  static final Map<String, MediaStreamTrackNative> _endable = {};
+  static StreamSubscription<Map<String, dynamic>>? _endedEvents;
+
+  StreamTrackCallback? _onEnded;
+
+  @override
+  StreamTrackCallback? get onEnded => _onEnded;
+
+  @override
+  set onEnded(StreamTrackCallback? callback) {
+    _onEnded = callback;
+    if (_peerConnectionId != 'local') return;
+    if (callback == null) {
+      _endable.remove(_trackId);
+      return;
+    }
+    _endable[_trackId] = this;
+    _endedEvents ??=
+        FlutterWebRTCEventChannel.instance.handleEvents.stream.listen((data) {
+      final event = data['mediaStreamTrackEnded'];
+      if (event == null) return;
+      _endable.remove(event['trackId'])?._onEnded?.call();
+    });
+  }
 
   @override
   set enabled(bool enabled) {
@@ -124,6 +153,7 @@ class MediaStreamTrackNative extends MediaStreamTrack {
 
   @override
   Future<void> stop() async {
+    if (identical(_endable[_trackId], this)) _endable.remove(_trackId);
     await WebRTC.invokeMethod(
       'trackDispose',
       <String, dynamic>{'trackId': _trackId},

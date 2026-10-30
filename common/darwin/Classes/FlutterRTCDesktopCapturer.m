@@ -10,10 +10,15 @@
 #import "VideoProcessingAdapter.h"
 #import "LocalVideoTrack.h"
 #if TARGET_OS_OSX
+#import <objc/runtime.h>
 #import "FlutterScreenCaptureKitCapturer.h"
 #endif
 
 #if TARGET_OS_OSX
+// The track an RTCDesktopCapturer captures for, so that its delegate can
+// tell which track ended.
+static char kDesktopCapturerTrackId;
+
 // The source lists below are only used on this queue. Listing sources waits
 // for the thumbnails libwebrtc is still capturing, which takes seconds with
 // many windows, so it must not run on the main thread, which is also
@@ -210,6 +215,10 @@ NSArray<RTCDesktopSource*>* _captureSources;
     if (@available(macOS 13.0, *)) {
       screenCaptureKitCapturer =
           [[FlutterScreenCaptureKitCapturer alloc] initWithDelegate:videoProcessingAdapter];
+      __weak FlutterWebRTCPlugin* weakSelf = self;
+      screenCaptureKitCapturer.onStopped = ^(NSError* _Nullable error) {
+        [weakSelf postCaptureEnded:trackUUID];
+      };
       [screenCaptureKitCapturer startCaptureWithFPS:fps
                                            sourceId:sourceId
                                           onStarted:^(NSError * _Nullable error) {
@@ -228,6 +237,8 @@ NSArray<RTCDesktopSource*>* _captureSources;
   }
 
   if (screenCaptureKitCapturer == nil) {
+    objc_setAssociatedObject(desktopCapturer, &kDesktopCapturerTrackId, trackUUID,
+                             OBJC_ASSOCIATION_COPY);
     [desktopCapturer startCaptureWithFPS:fps];
     NSLog(@"start desktop capture: sourceId: %@, type: %@, fps: %lu", sourceId,
           source.sourceType == RTCDesktopSourceTypeScreen ? @"screen" : @"window", fps);
@@ -464,6 +475,18 @@ NSArray<RTCDesktopSource*>* _captureSources;
   NSLog(@"captureSources: %lu", [_captureSources count]);
 }
 
+// The capture of a local track ended without the app (the system stopped
+// it, the shared window closed): Dart ends the track, as a browser does.
+- (void)postCaptureEnded:(NSString*)trackId {
+  NSLog(@"capture ended by itself: trackID %@", trackId);
+  if (self.eventSink) {
+    postEvent(self.eventSink, @{
+      @"event" : @"mediaStreamTrackEnded",
+      @"trackId" : trackId,
+    });
+  }
+}
+
 #pragma mark - RTCDesktopMediaListDelegate delegate
 
 #pragma clang diagnostic ignored "-Wobjc-protocol-method-implementation"
@@ -541,8 +564,14 @@ NSArray<RTCDesktopSource*>* _captureSources;
   NSLog(@"didSourceCaptureStop");
 }
 
+// ERROR_PERMANENT of the capturer: the source is gone (a closed window).
+// didSourceCaptureStop is not such an end: it follows the app's own stop.
 - (void)didSourceCaptureError:(RTCDesktopCapturer*)capturer {
   NSLog(@"didSourceCaptureError");
+  NSString* trackId = objc_getAssociatedObject(capturer, &kDesktopCapturerTrackId);
+  if (trackId != nil) {
+    [self postCaptureEnded:trackId];
+  }
 }
 
 #endif
