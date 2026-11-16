@@ -14,6 +14,8 @@ endif()
 
 set(LIBWEBRTC_BINARY_VERSION "")
 set(LIBWEBRTC_DOWNLOAD_URL_BASE "")
+set(LIBWEBRTC_SHA256_WIN_X64 "")
+set(LIBWEBRTC_SHA256_WIN_ARM64 "")
 file(STRINGS "${LIBWEBRTC_VERSION_INI}" _libwebrtc_ini_lines)
 foreach(_line IN LISTS _libwebrtc_ini_lines)
   string(STRIP "${_line}" _line)
@@ -30,6 +32,10 @@ foreach(_line IN LISTS _libwebrtc_ini_lines)
     set(LIBWEBRTC_BINARY_VERSION "${_value}")
   elseif(_key STREQUAL "download_url")
     set(LIBWEBRTC_DOWNLOAD_URL_BASE "${_value}")
+  elseif(_key STREQUAL "sha256_win_x64")
+    string(TOLOWER "${_value}" LIBWEBRTC_SHA256_WIN_X64)
+  elseif(_key STREQUAL "sha256_win_arm64")
+    string(TOLOWER "${_value}" LIBWEBRTC_SHA256_WIN_ARM64)
   endif()
 endforeach()
 
@@ -84,6 +90,20 @@ set(ZIPFILE "${LIBWEBRTC_THIRD_PARTY_DIR}/downloads/${LIBWEBRTC_ASSET}.zip")
 # Final URL = <base>/<binary_version>/<asset>.zip
 set(DOWNLOAD_URL "${LIBWEBRTC_DOWNLOAD_URL_BASE}/${LIBWEBRTC_BINARY_VERSION}/${LIBWEBRTC_ASSET}.zip")
 
+# Windows: the release archive must have the SHA-256 pinned in the .ini (a
+# release asset can be replaced on GitHub's side). No pin = no build.
+set(LIBWEBRTC_EXPECTED_SHA256 "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+  if(LIBWEBRTC_ARCH STREQUAL "arm64")
+    set(LIBWEBRTC_EXPECTED_SHA256 "${LIBWEBRTC_SHA256_WIN_ARM64}")
+  else()
+    set(LIBWEBRTC_EXPECTED_SHA256 "${LIBWEBRTC_SHA256_WIN_X64}")
+  endif()
+  if(LIBWEBRTC_EXPECTED_SHA256 STREQUAL "")
+    message(FATAL_ERROR "libwebrtc: ${LIBWEBRTC_VERSION_INI} has no sha256_win_${LIBWEBRTC_ARCH} for ${LIBWEBRTC_BINARY_VERSION}")
+  endif()
+endif()
+
 function(_libwebrtc_extract_and_normalize zip_path dest_dir)
   # Extract into an isolated staging dir so we can normalize the top-level
   # layout regardless of what folder name the archive uses (e.g.
@@ -119,16 +139,33 @@ function(_libwebrtc_extract_and_normalize zip_path dest_dir)
   file(REMOVE_RECURSE "${_staging}")
 endfunction()
 
+# An archive left in downloads/ by an earlier version has the same file name:
+# drop it (and what was extracted from it) unless it is the pinned one.
+if(EXISTS "${ZIPFILE}" AND NOT LIBWEBRTC_EXPECTED_SHA256 STREQUAL "")
+  file(SHA256 "${ZIPFILE}" _libwebrtc_cached_sha256)
+  if(NOT _libwebrtc_cached_sha256 STREQUAL LIBWEBRTC_EXPECTED_SHA256)
+    message(WARNING "libwebrtc: cached ${ZIPFILE} has SHA-256 ${_libwebrtc_cached_sha256}, expected ${LIBWEBRTC_EXPECTED_SHA256}; downloading again")
+    file(REMOVE "${ZIPFILE}")
+    file(REMOVE_RECURSE "${LIBWEBRTC_THIRD_PARTY_DIR}/libwebrtc")
+  endif()
+endif()
+
 if(NOT EXISTS "${ZIPFILE}")
   message(NOTICE "download: ${DOWNLOAD_URL}")
   file(MAKE_DIRECTORY "${LIBWEBRTC_THIRD_PARTY_DIR}/downloads")
+  set(_libwebrtc_hash_args "")
+  if(NOT LIBWEBRTC_EXPECTED_SHA256 STREQUAL "")
+    set(_libwebrtc_hash_args EXPECTED_HASH SHA256=${LIBWEBRTC_EXPECTED_SHA256})
+  endif()
   file(DOWNLOAD "${DOWNLOAD_URL}"
       ${ZIPFILE}
+      ${_libwebrtc_hash_args}
       STATUS download_status
       LOG download_log)
 
   if(NOT download_status EQUAL 0)
-    message(FATAL_ERROR "Failed to download dependency: ${download_log}")
+    file(REMOVE "${ZIPFILE}")
+    message(FATAL_ERROR "Failed to download dependency (or its SHA-256 is not the pinned one): ${download_log}")
   endif()
 
   _libwebrtc_extract_and_normalize("${ZIPFILE}" "${LIBWEBRTC_THIRD_PARTY_DIR}")
