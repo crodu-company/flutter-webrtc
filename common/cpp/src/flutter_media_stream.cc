@@ -392,7 +392,11 @@ void FlutterMediaStream::GetUserVideo(const EncodableMap& constraints,
   if (!video_capturer.get())
     return;
 
-  video_capturer->StartCapture();
+  // A camera that is busy (another app) or blocked (privacy settings) must not
+  // give a silent black track: no track, so Dart gets an empty videoTracks
+  // list (livekit_client then throws TrackCreateException).
+  if (!video_capturer->StartCapture())
+    return;
 
   const char* video_source_label = "video_input";
   scoped_refptr<RTCVideoSource> source = base_->factory_->CreateVideoSource(
