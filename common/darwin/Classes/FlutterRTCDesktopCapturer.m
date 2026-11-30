@@ -46,7 +46,8 @@ NSArray<RTCDesktopSource*>* _captureSources;
   RTCMediaStream* mediaStream = [self.peerConnectionFactory mediaStreamWithStreamId:mediaStreamId];
   RTCVideoSource* videoSource = [self.peerConnectionFactory videoSourceForScreenCast:YES];
   NSString* trackUUID = [[NSUUID UUID] UUIDString];
-  VideoProcessingAdapter *videoProcessingAdapter = [[VideoProcessingAdapter alloc] initWithRTCVideoSource:videoSource];
+  VideoProcessingAdapter *videoProcessingAdapter = [[VideoProcessingAdapter alloc] initWithRTCVideoSource:videoSource
+                                                                                             kind:FlutterWebRTCFrameSourceScreen];
   
 #if TARGET_OS_IPHONE
   BOOL useBroadcastExtension = false;

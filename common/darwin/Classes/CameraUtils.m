@@ -1,4 +1,5 @@
 #import "CameraUtils.h"
+#import "VideoProcessingAdapter.h"
 
 @implementation FlutterWebRTCPlugin (CameraUtils)
 
@@ -276,6 +277,9 @@
     NSLog(@"Video capturer is null. Can't switch camera");
     return;
   }
+  // Another device on the same capturer: its frames get a new capture
+  // number (CameraFrameProcessor), now and once the device films.
+  [VideoProcessingAdapter beginCaptureOfCapturer:self.videoCapturer];
 #if TARGET_OS_IPHONE
   [self.videoCapturer stopCapture];
 #endif
@@ -291,6 +295,7 @@
                                          fps:[self selectFpsForFormat:selectedFormat
                                                             targetFps:self._lastTargetFps]
                            completionHandler:^(NSError* error) {
+                             [VideoProcessingAdapter beginCaptureOfCapturer:self.videoCapturer];
                              if (error != nil) {
                                result([FlutterError errorWithCode:@"Error while switching camera"
                                                           message:@"Error while switching camera"

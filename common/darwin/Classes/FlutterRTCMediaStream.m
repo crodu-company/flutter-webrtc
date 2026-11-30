@@ -482,6 +482,7 @@ typedef void (^NavigatorUserMediaSuccessCallback)(RTCMediaStream* mediaStream);
     RTCVideoSource* videoSource = [self.peerConnectionFactory videoSource];
 #if TARGET_OS_OSX
     if (self.videoCapturer) {
+      [VideoProcessingAdapter beginCaptureOfCapturer:self.videoCapturer];
       [self.videoCapturer stopCapture];
     }
 #endif
@@ -531,6 +532,7 @@ typedef void (^NavigatorUserMediaSuccessCallback)(RTCMediaStream* mediaStream);
     __weak RTCCameraVideoCapturer* capturer = self.videoCapturer;
     self.videoCapturerStopHandlers[videoTrack.trackId] = ^(CompletionHandler handler) {
       NSLog(@"Stop video capturer, trackID %@", videoTrack.trackId);
+      [VideoProcessingAdapter beginCaptureOfCapturer:capturer];
       [capturer stopCaptureWithCompletionHandler:handler];
     };
 
