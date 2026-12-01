@@ -19,12 +19,19 @@
 /// The capture number of this adapter's frames now (CameraFrameProcessor).
 - (uint64_t)capture;
 
-/// A new capture number from now on: called when a camera capture starts,
-/// stops or switches its device, before the first frame of the new state.
+/// A new capture number from now on: called when a camera capture starts
+/// or stops, before the first frame of the new state.
 - (void)beginCapture;
 
 /// beginCapture of [capturer]'s adapter, if its delegate is one.
 + (void)beginCaptureOfCapturer:(RTCVideoCapturer* _Nullable)capturer;
+
+/// [capturer] switches its device: its frames have no number (0) until the
+/// new device films and has settled (CameraCaptureNumber).
++ (void)beginSwitchOfCapturer:(RTCVideoCapturer* _Nullable)capturer;
+
+/// The new device of [capturer] films.
++ (void)endSwitchOfCapturer:(RTCVideoCapturer* _Nullable)capturer;
 
 - (void)addProcessing:(_Nonnull id<ExternalVideoProcessingDelegate>)processor;
 

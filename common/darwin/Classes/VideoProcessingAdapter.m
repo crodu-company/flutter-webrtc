@@ -8,7 +8,7 @@
   NSArray<id<ExternalVideoProcessingDelegate>>* _processors;
   os_unfair_lock _lock;
   FlutterWebRTCFrameSource _kind;
-  _Atomic uint64_t _capture;
+  CameraCaptureNumber* _number;
 }
 
 - (instancetype)initWithRTCVideoSource:(RTCVideoSource*)source {
@@ -22,24 +22,36 @@
     _videoSource = source;
     _processors = [NSArray<id<ExternalVideoProcessingDelegate>> new];
     _kind = kind;
-    atomic_store(&_capture, [CameraFrameProcessing nextCapture]);
+    _number = [CameraCaptureNumber new];
   }
   return self;
 }
 
 - (uint64_t)capture {
-  return atomic_load(&_capture);
+  return [_number numberAt:[CameraCaptureNumber now]];
 }
 
 - (void)beginCapture {
-  atomic_store(&_capture, [CameraFrameProcessing nextCapture]);
+  [_number restart];
+}
+
++ (VideoProcessingAdapter*)adapterOf:(RTCVideoCapturer*)capturer {
+  id delegate = capturer.delegate;
+  return [delegate isKindOfClass:[VideoProcessingAdapter class]] ? (VideoProcessingAdapter*)delegate : nil;
+}
+
++ (void)beginSwitchOfCapturer:(RTCVideoCapturer*)capturer {
+  VideoProcessingAdapter* adapter = [self adapterOf:capturer];
+  if (adapter != nil) [adapter->_number beginSwitch];
+}
+
++ (void)endSwitchOfCapturer:(RTCVideoCapturer*)capturer {
+  VideoProcessingAdapter* adapter = [self adapterOf:capturer];
+  if (adapter != nil) [adapter->_number endSwitchAt:[CameraCaptureNumber now]];
 }
 
 + (void)beginCaptureOfCapturer:(RTCVideoCapturer*)capturer {
-  id delegate = capturer.delegate;
-  if ([delegate isKindOfClass:[VideoProcessingAdapter class]]) {
-    [(VideoProcessingAdapter*)delegate beginCapture];
-  }
+  [[self adapterOf:capturer] beginCapture];
 }
 
 - (RTCVideoSource* _Nonnull) source {
@@ -75,7 +87,7 @@
   RTCVideoSource* source = _videoSource;
   [CameraFrameProcessing handleFrame:frame
                               source:_kind
-                             capture:atomic_load(&_capture)
+                             capture:[_number numberAt:[CameraCaptureNumber now]]
                              deliver:^(RTC_OBJC_TYPE(RTCVideoFrame) * out) {
                                [source capturer:capturer didCaptureVideoFrame:out];
                              }];

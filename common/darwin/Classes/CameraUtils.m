@@ -277,11 +277,12 @@
     NSLog(@"Video capturer is null. Can't switch camera");
     return;
   }
-  // Another device on the same capturer: its frames get a new capture
-  // number (CameraFrameProcessor), now and once the device films.
-  [VideoProcessingAdapter beginCaptureOfCapturer:self.videoCapturer];
+  RTCCameraVideoCapturer* capturer = self.videoCapturer;
+  // Another device on the same capturer: its frames have no capture number
+  // (CameraFrameProcessor) until the new device films and has settled.
+  [VideoProcessingAdapter beginSwitchOfCapturer:capturer];
 #if TARGET_OS_IPHONE
-  [self.videoCapturer stopCapture];
+  [capturer stopCapture];
 #endif
   self._usingFrontCamera = !self._usingFrontCamera;
   AVCaptureDevicePosition position =
@@ -290,12 +291,12 @@
   AVCaptureDeviceFormat* selectedFormat = [self selectFormatForDevice:videoDevice
                                                           targetWidth:self._lastTargetWidth
                                                          targetHeight:self._lastTargetHeight];
-  [self.videoCapturer startCaptureWithDevice:videoDevice
+  [capturer startCaptureWithDevice:videoDevice
                                       format:selectedFormat
                                          fps:[self selectFpsForFormat:selectedFormat
                                                             targetFps:self._lastTargetFps]
                            completionHandler:^(NSError* error) {
-                             [VideoProcessingAdapter beginCaptureOfCapturer:self.videoCapturer];
+                             [VideoProcessingAdapter endSwitchOfCapturer:capturer];
                              if (error != nil) {
                                result([FlutterError errorWithCode:@"Error while switching camera"
                                                           message:@"Error while switching camera"
