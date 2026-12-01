@@ -279,8 +279,9 @@
   }
   RTCCameraVideoCapturer* capturer = self.videoCapturer;
   // Another device on the same capturer: its frames have no capture number
-  // (CameraFrameProcessor) until the new device films and has settled.
-  [VideoProcessingAdapter beginSwitchOfCapturer:capturer];
+  // (CameraFrameProcessor) for the rest of its life; a new number comes
+  // only with a new capture.
+  [VideoProcessingAdapter switchDeviceOfCapturer:capturer];
 #if TARGET_OS_IPHONE
   [capturer stopCapture];
 #endif
@@ -296,7 +297,6 @@
                                          fps:[self selectFpsForFormat:selectedFormat
                                                             targetFps:self._lastTargetFps]
                            completionHandler:^(NSError* error) {
-                             [VideoProcessingAdapter endSwitchOfCapturer:capturer];
                              if (error != nil) {
                                result([FlutterError errorWithCode:@"Error while switching camera"
                                                           message:@"Error while switching camera"

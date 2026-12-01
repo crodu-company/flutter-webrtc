@@ -38,29 +38,19 @@ typedef NS_ENUM(NSInteger, FlutterWebRTCFrameSource) {
 /// The capture number of one camera capture. A start or a stop gives a new
 /// number at once. A switch of the device on the same capturer gives 0 (no
 /// number: nothing known of a capture holds for its frames) from its start
-/// until [settle] seconds after the new device films, so a late frame of
-/// the old device and an early one of the new never share a number with
-/// anything. Thread-safe.
+/// for the rest of that capturer's life, whenever a frame of either device
+/// comes; a new number comes only with a new capture (a new capturer and
+/// adapter). Thread-safe.
 @interface CameraCaptureNumber : NSObject
 
-/// The number of a frame that comes at [now] (seconds, [CameraCaptureNumber now]).
-- (uint64_t)numberAt:(CFTimeInterval)now NS_SWIFT_NAME(number(at:));
+/// The number of a frame that comes now; 0 once the capturer switched.
+@property(readonly) uint64_t number;
 
-/// A start or a stop: a new number from now on.
+/// A start or a stop: a new number from now on (still 0 after a switch).
 - (void)restart;
 
-/// A switch of the device begins: 0 until it has settled.
-- (void)beginSwitch;
-
-/// The new device films since [now]: a new number from [now] + [settle].
-- (void)endSwitchAt:(CFTimeInterval)now NS_SWIFT_NAME(endSwitch(at:));
-
-/// How long after a switch frames still have no number: the longest age of
-/// what a processor may keep of a capture (a mask), 0.3 s.
-@property(class, readonly) CFTimeInterval settle;
-
-/// A monotonic clock in seconds.
-+ (CFTimeInterval)now NS_SWIFT_NAME(now());
+/// The capturer switches its device: 0 from now on, for good.
+- (void)deviceSwitched;
 
 @end
 

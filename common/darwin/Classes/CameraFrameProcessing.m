@@ -3,7 +3,6 @@
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
-#import <time.h>
 
 static pthread_rwlock_t gInFlight = PTHREAD_RWLOCK_INITIALIZER;
 static id<CameraFrameProcessor> gProcessor = nil;
@@ -77,16 +76,7 @@ static _Atomic uint64_t gLastCapture = 0;
 @implementation CameraCaptureNumber {
   os_unfair_lock _lock;
   uint64_t _number;
-  BOOL _switching;
-  CFTimeInterval _settledAt;
-}
-
-+ (CFTimeInterval)settle {
-  return 0.3;
-}
-
-+ (CFTimeInterval)now {
-  return (CFTimeInterval)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e9;
+  BOOL _switched;
 }
 
 - (instancetype)init {
@@ -94,37 +84,28 @@ static _Atomic uint64_t gLastCapture = 0;
   if (self) {
     _lock = OS_UNFAIR_LOCK_INIT;
     _number = [CameraFrameProcessing nextCapture];
-    _switching = NO;
-    _settledAt = 0;
+    _switched = NO;
   }
   return self;
 }
 
-- (uint64_t)numberAt:(CFTimeInterval)now {
+- (uint64_t)number {
   os_unfair_lock_lock(&_lock);
-  uint64_t number = (_switching || now < _settledAt) ? 0 : _number;
+  uint64_t number = _number;
   os_unfair_lock_unlock(&_lock);
   return number;
 }
 
 - (void)restart {
   os_unfair_lock_lock(&_lock);
-  _number = [CameraFrameProcessing nextCapture];
+  _number = _switched ? 0 : [CameraFrameProcessing nextCapture];
   os_unfair_lock_unlock(&_lock);
 }
 
-- (void)beginSwitch {
+- (void)deviceSwitched {
   os_unfair_lock_lock(&_lock);
-  _switching = YES;
-  _number = [CameraFrameProcessing nextCapture];
-  os_unfair_lock_unlock(&_lock);
-}
-
-- (void)endSwitchAt:(CFTimeInterval)now {
-  os_unfair_lock_lock(&_lock);
-  _switching = NO;
-  _settledAt = now + [CameraCaptureNumber settle];
-  _number = [CameraFrameProcessing nextCapture];
+  _switched = YES;
+  _number = 0;
   os_unfair_lock_unlock(&_lock);
 }
 

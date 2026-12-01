@@ -28,7 +28,7 @@
 }
 
 - (uint64_t)capture {
-  return [_number numberAt:[CameraCaptureNumber now]];
+  return _number.number;
 }
 
 - (void)beginCapture {
@@ -40,14 +40,9 @@
   return [delegate isKindOfClass:[VideoProcessingAdapter class]] ? (VideoProcessingAdapter*)delegate : nil;
 }
 
-+ (void)beginSwitchOfCapturer:(RTCVideoCapturer*)capturer {
++ (void)switchDeviceOfCapturer:(RTCVideoCapturer*)capturer {
   VideoProcessingAdapter* adapter = [self adapterOf:capturer];
-  if (adapter != nil) [adapter->_number beginSwitch];
-}
-
-+ (void)endSwitchOfCapturer:(RTCVideoCapturer*)capturer {
-  VideoProcessingAdapter* adapter = [self adapterOf:capturer];
-  if (adapter != nil) [adapter->_number endSwitchAt:[CameraCaptureNumber now]];
+  if (adapter != nil) [adapter->_number deviceSwitched];
 }
 
 + (void)beginCaptureOfCapturer:(RTCVideoCapturer*)capturer {
@@ -87,7 +82,7 @@
   RTCVideoSource* source = _videoSource;
   [CameraFrameProcessing handleFrame:frame
                               source:_kind
-                             capture:[_number numberAt:[CameraCaptureNumber now]]
+                             capture:_number.number
                              deliver:^(RTC_OBJC_TYPE(RTCVideoFrame) * out) {
                                [source capturer:capturer didCaptureVideoFrame:out];
                              }];
