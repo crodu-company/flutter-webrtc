@@ -3,10 +3,39 @@
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
+#import <time.h>
 
 static pthread_rwlock_t gInFlight = PTHREAD_RWLOCK_INITIALIZER;
 static id<CameraFrameProcessor> gProcessor = nil;
 static _Atomic uint64_t gLastCapture = 0;
+
+/// Tells [processor] that a frame was not sent ([reason]); an exception of
+/// its own there is only logged.
+static void TellNotSent(id<CameraFrameProcessor> processor, NSString *reason) {
+  if (![processor respondsToSelector:@selector(cameraFrameNotSent:)]) return;
+  @try {
+    [processor cameraFrameNotSent:reason];
+  } @catch (NSException *again) {
+    NSLog(@"CameraFrameProcessing: the processor raised again, %@", again.name);
+  }
+}
+
+@implementation CameraProcessedFrame
+
+- (instancetype)initWithFrame:(RTC_OBJC_TYPE(RTCVideoFrame) *)frame {
+  return [self initWithFrame:frame deliverByNs:0];
+}
+
+- (instancetype)initWithFrame:(RTC_OBJC_TYPE(RTCVideoFrame) *)frame deliverByNs:(uint64_t)deliverByNs {
+  self = [super init];
+  if (self) {
+    _frame = frame;
+    _deliverByNs = deliverByNs;
+  }
+  return self;
+}
+
+@end
 
 @implementation CameraFrameProcessing
 
@@ -51,21 +80,22 @@ static _Atomic uint64_t gLastCapture = 0;
       deliver(frame);
       return;
     }
-    RTC_OBJC_TYPE(RTCVideoFrame) *out = nil;
+    CameraProcessedFrame *out = nil;
     @try {
       out = [processor processCameraFrame:frame source:source capture:capture];
     } @catch (NSException *exception) {
       NSLog(@"CameraFrameProcessing: the processor raised %@, frame not sent", exception.name);
-      out = nil;
-      if ([processor respondsToSelector:@selector(cameraFrameNotSent:)]) {
-        @try {
-          [processor cameraFrameNotSent:@"exception"];
-        } @catch (NSException *again) {
-          NSLog(@"CameraFrameProcessing: the processor raised again, %@", again.name);
-        }
-      }
+      TellNotSent(processor, @"exception");
+      return;
     }
-    if (out != nil) deliver(out);
+    if (out == nil) return;
+    // Right before the video source, under the same guard: a frame past its
+    // time (the capture's thread stopped after the processor) is not sent.
+    if (out.deliverByNs != 0 && clock_gettime_nsec_np(CLOCK_UPTIME_RAW) > out.deliverByNs) {
+      TellNotSent(processor, @"expired");
+      return;
+    }
+    deliver(out.frame);
   } @finally {
     pthread_rwlock_unlock(&gInFlight);
   }
