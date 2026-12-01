@@ -26,12 +26,9 @@
 /// beginCapture of [capturer]'s adapter, if its delegate is one.
 + (void)beginCaptureOfCapturer:(RTCVideoCapturer* _Nullable)capturer;
 
-/// [capturer] switches its device: its frames have no number (0) until the
-/// new device films and has settled (CameraCaptureNumber).
-+ (void)beginSwitchOfCapturer:(RTCVideoCapturer* _Nullable)capturer;
-
-/// The new device of [capturer] films.
-+ (void)endSwitchOfCapturer:(RTCVideoCapturer* _Nullable)capturer;
+/// [capturer] switches its device: its frames have no number (0) for the
+/// rest of its life (CameraCaptureNumber).
++ (void)switchDeviceOfCapturer:(RTCVideoCapturer* _Nullable)capturer;
 
 - (void)addProcessing:(_Nonnull id<ExternalVideoProcessingDelegate>)processor;
 
